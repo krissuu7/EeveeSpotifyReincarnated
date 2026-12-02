@@ -96,14 +96,6 @@ jobs:
             pip-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ steps.cache-meta.outputs.python }}-
             pip-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-
 
-      - name: Cache Xcode DerivedData
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Developer/Xcode/DerivedData
-          key: deriveddata-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-${{ hashFiles('**/*.xcodeproj/project.pbxproj', '**/*.xcworkspace/contents.xcworkspacedata', 'Package.swift', 'Package.resolved') }}
-          restore-keys: |
-            deriveddata-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-
-
       - name: Hash vanilla IPA source
         id: ipa-cache-key
         if: ${{ inputs.ipa_url != '' }}
