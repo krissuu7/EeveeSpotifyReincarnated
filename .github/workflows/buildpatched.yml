@@ -48,6 +48,87 @@ jobs:
           path: ${{ github.workspace }}/theos
           submodules: recursive
 
+
+      - name: Record cache dimensions
+        id: cache-meta
+        shell: bash
+        run: |
+          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
+          echo "swift=$(swift --version | head -n 1 | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+          echo "python=$(python3 --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+          echo "brew=$(brew --version | head -n 1 | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+          echo "theos=$(git -C "$THEOS" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/.swiftpm/cache
+          key: swiftpm-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: |
+            swiftpm-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-
+            swiftpm-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-
+
+      - name: Cache SwiftProtobuf source and checkout
+        uses: actions/cache@v4
+        with:
+          path: /tmp/swiftprotobuf-build
+          key: swiftprotobuf-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-${{ env.SWIFTPROTOBUF_VERSION }}-${{ hashFiles('Tools/SwiftProtobufBuild/build-eeveeswiftprotobuf.sh') }}
+          restore-keys: |
+            swiftprotobuf-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-${{ env.SWIFTPROTOBUF_VERSION }}-
+
+      - name: Cache Homebrew downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: homebrew-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ steps.cache-meta.outputs.brew }}-${{ hashFiles('.github/workflows/buildpatched.yml', '.github/workflows/buildnopatch.yml') }}
+          restore-keys: |
+            homebrew-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ steps.cache-meta.outputs.brew }}-
+            homebrew-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-
+
+      - name: Cache pip downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/pip
+          key: pip-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ steps.cache-meta.outputs.python }}-${{ hashFiles('requirements*.txt', '**/requirements*.txt', 'pyproject.toml', 'Pipfile.lock') }}
+          restore-keys: |
+            pip-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ steps.cache-meta.outputs.python }}-
+            pip-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-
+
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: deriveddata-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-${{ hashFiles('**/*.xcodeproj/project.pbxproj', '**/*.xcworkspace/contents.xcworkspacedata', 'Package.swift', 'Package.resolved') }}
+          restore-keys: |
+            deriveddata-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-xcode-26.1.1-${{ steps.cache-meta.outputs.swift }}-
+
+      - name: Hash vanilla IPA source
+        id: ipa-cache-key
+        if: ${{ inputs.ipa_url != '' }}
+        shell: bash
+        run: |
+          printf '%s' "$IPA_URL" | shasum -a 256 | awk '{print "sha256=" $1}' >> "$GITHUB_OUTPUT"
+        env:
+          IPA_URL: ${{ inputs.ipa_url }}
+
+      - name: Cache downloaded vanilla IPA
+        if: ${{ inputs.ipa_url != '' }}
+        uses: actions/cache@v4
+        with:
+          path: spotify.ipa
+          key: vanilla-ipa-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ steps.ipa-cache-key.outputs.sha256 }}
+
+
+      - name: Cache Theos dependencies after checkout
+        uses: actions/cache@v4
+        with:
+          path: |
+            theos/vendor
+            theos/sdks
+          key: theos-postcheckout-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ hashFiles('theos/.gitmodules') }}-${{ steps.cache-meta.outputs.theos }}
+
       - name: Install build tools
         run: |
           brew install make dpkg ldid wget
@@ -93,7 +174,11 @@ jobs:
       - name: Validate vanilla IPA
         if: ${{ inputs.ipa_url != '' }}
         run: |
-          wget "${{ inputs.ipa_url }}" --no-verbose -O ${{ github.workspace }}/spotify.ipa
+          if [ ! -s "${{ github.workspace }}/spotify.ipa" ]; then
+            wget "${{ inputs.ipa_url }}" --no-verbose -O ${{ github.workspace }}/spotify.ipa
+          else
+            echo "Using cached vanilla IPA source"
+          fi
           file_type=$(file --mime-type -b ${{ github.workspace }}/spotify.ipa)
           if [[ "$file_type" != "application/x-ios-app" && "$file_type" != "application/zip" ]]; then
             echo "::error::Not a valid IPA: $file_type"
