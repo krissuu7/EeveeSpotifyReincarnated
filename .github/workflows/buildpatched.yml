@@ -41,6 +41,14 @@ jobs:
         with:
           xcode-version: '26.1.1'
 
+      - name: Setup Theos
+        uses: actions/checkout@v4
+        with:
+          repository: theos/theos
+          path: ${{ github.workspace }}/theos
+          submodules: recursive
+
+
       - name: Record cache dimensions
         id: cache-meta
         shell: bash
@@ -112,13 +120,6 @@ jobs:
           path: spotify.ipa
           key: vanilla-ipa-${{ runner.os }}-${{ steps.cache-meta.outputs.arch }}-${{ steps.ipa-cache-key.outputs.sha256 }}
 
-
-      - name: Setup Theos
-        uses: actions/checkout@v4
-        with:
-          repository: theos/theos
-          path: ${{ github.workspace }}/theos
-          submodules: recursive
 
       - name: Cache Theos dependencies after checkout
         uses: actions/cache@v4
