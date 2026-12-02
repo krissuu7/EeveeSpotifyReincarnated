@@ -28,7 +28,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,9 +56,10 @@ jobs:
               git+https://github.com/asdfzxcvbn/pyzule-rw.git
           # releases/latest/download redirect avoids api.github.com rate limit (anon 60/hr -> 403)
           ARCH=$(uname -m); [ "$ARCH" = "x86_64" ] && SUFFIX=macos-amd64 || SUFFIX=macos-arm64
+          sudo install -d /usr/local/bin
           sudo curl -fsSL "https://github.com/asdfzxcvbn/ipapatch/releases/latest/download/ipapatch.${SUFFIX}" \
               -o /usr/local/bin/ipapatch
-          sudo chmod +x /usr/local/bin/ipapatch
+          sudo chmod 755 /usr/local/bin/ipapatch
           ipapatch --help >/dev/null
 
       - name: Build EeveeSwiftProtobuf.framework from source
