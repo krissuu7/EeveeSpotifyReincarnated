@@ -28,8 +28,21 @@ EeveeSpotify_CFLAGS = -fobjc-arc -ISources/EeveeSpotifyC/include -Os
 ifeq ($(THEOS_PACKAGE_SCHEME),roothide)
 EeveeSpotify_SWIFTFLAGS += -D ROOTHIDE
 EeveeSpotify_LDFLAGS += -lroothide -Xlinker -rpath -Xlinker @loader_path/.jbroot/Library/Frameworks
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @loader_path/.jbroot/Library/Frameworks/EeveeSpotify
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @loader_path
 else
 EeveeSpotify_LDFLAGS += -lroot
+# The tweak sits in <jbroot>/Library/MobileSubstrate/DynamicLibraries and the framework in
+# <jbroot>/Library/Frameworks. Resolve it relative to the dylib so loading never depends on /var/jb
+# existing or on the jailbreak exporting DYLD_FRAMEWORK_PATH (neither holds on every iOS 17 setup).
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @loader_path/../../Frameworks/EeveeSpotify
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @loader_path/../../Frameworks
+# Dopamine/ElleKit load the dylib through usr/lib/TweakInject, so the @loader_path rules above do not reach
+# <jbroot>/Library/Frameworks from there. These absolute paths always do.
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker /var/jb/Library/Frameworks/EeveeSpotify
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker /Library/Frameworks/EeveeSpotify
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker /var/jb/Library/Frameworks
+EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @loader_path
 endif
 
 # Sideload compatibility (keychain redirect, group containers, CloudKit) is
@@ -44,7 +57,26 @@ KARAOKE_SHADER_SRC = Sources/EeveeSpotify/Karaoke/KaraokeBackgroundShader.metal
 KARAOKE_SHADER_AIR = $(THEOS_OBJ_DIR)/KaraokeBackgroundShader.air
 KARAOKE_SHADER_LIB = $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/KaraokeBackgroundShader.metallib
 
+# Orion.framework is bundled instead of depending on the dev.theos.orion package: a missing or mismatched
+# copy on the device makes the tweak loader skip EeveeSpotify.dylib silently (the tweak simply never loads),
+# and IPA builds already carry their own copy. It lives in a private directory so it cannot collide with
+# files owned by dev.theos.orion when that package is installed too.
+# Theos' own Orion.framework is only a link stub (no binary inside), so a candidate counts only if it contains
+# the real `Orion` Mach-O. cyan (pyzule-rw, `pip install pyzule-rw`) ships the same build the IPA uses.
+ORION_FRAMEWORK_CANDIDATES := \
+	$(THEOS)/vendor/lib/Orion.framework \
+	$(THEOS)/lib/iphone/$(or $(THEOS_PACKAGE_SCHEME),rootless)/Orion.framework \
+	$(THEOS)/lib/Orion.framework \
+	$(shell python3 -c "import cyan,os;print(os.path.join(list(cyan.__path__)[0],'extras','Orion.framework'))" 2>/dev/null)
+ORION_FRAMEWORK_SRC := $(firstword $(foreach d,$(ORION_FRAMEWORK_CANDIDATES),$(if $(wildcard $(d)/Orion),$(d))))
+
 internal-stage::
+	@if [ -z "$(ORION_FRAMEWORK_SRC)" ]; then echo "error: no Orion.framework with a real binary found (Theos only has a stub). Run: python3 -m pip install pyzule-rw"; exit 1; fi
+	@mkdir -p $(THEOS_STAGING_DIR)/Library/Frameworks/EeveeSpotify
+	@rm -rf $(THEOS_STAGING_DIR)/Library/Frameworks/EeveeSpotify/Orion.framework
+	@cp -R "$(ORION_FRAMEWORK_SRC)" $(THEOS_STAGING_DIR)/Library/Frameworks/EeveeSpotify/Orion.framework
+	@rm -rf $(THEOS_STAGING_DIR)/Library/Frameworks/EeveeSpotify/Orion.framework/Headers $(THEOS_STAGING_DIR)/Library/Frameworks/EeveeSpotify/Orion.framework/Modules $(THEOS_STAGING_DIR)/Library/Frameworks/EeveeSpotify/Orion.framework/PrivateHeaders
+	@ldid -S $(THEOS_STAGING_DIR)/Library/Frameworks/EeveeSpotify/Orion.framework/Orion
 	# Bundle EeveeSwiftProtobuf.framework into the package. Renamed from
 	# SwiftProtobuf so the @objc class names don't collide with the
 	# SwiftProtobuf statically embedded in SpotifyShared.framework.

@@ -58,6 +58,7 @@ func activatePremiumPatchingGroup() {
     }
     else if EeveeSpotify.hookTarget == .v91 {
         NonIOS14PremiumPatchingGroup().activate()
+        activateStatefulPlayerCaptureIfAvailable()
         activateV91ServerSidedReminderIfAvailable()
         // Removed in 9.1.28; hooking a missing method is fatal.
         let trackRowsSel = Selector(("initWithViewURI:onDemandSet:onDemandTrialService:trackRowsEnabled:productState:"))
@@ -67,6 +68,7 @@ func activatePremiumPatchingGroup() {
     }
     else {
         NonIOS14PremiumPatchingGroup().activate()
+        activateStatefulPlayerCaptureIfAvailable()
         
         if EeveeSpotify.hookTarget == .lastAvailableiOS15 {
             IOS14And15PremiumPatchingGroup().activate()
@@ -250,6 +252,19 @@ struct EeveeSpotify: Tweak {
         EeveeOfflineLyricsDownloader.shared.start()
         if UserDefaults.experimentsOptions.showInstagramDestination {
             RemoteFlags.shared.force(InstagramShareFlags.all, by: "Instagram")
+        }
+        if pixieCompanionPresent {
+            // The server may hide Offline Backup's switch (Settings → Offline access). Only the row is shown,
+            // the switch stays the user's.
+            RemoteFlags.shared.force(["ios-feature-settings.enable_offline_listening_toggle": true], by: "Pixie")
+            // Spotify's own "Manage downloads" (album/playlist "..." menu → devices screen) sends the native
+            // AddDownload/RemoveDownload with a device, so Pixie needs nothing extra once the entry is shown.
+            // Flags only: a Spotify build without them reads none of these keys and nothing changes.
+            RemoteFlags.shared.force([
+                "ios-feature-remotedownloads-ui.enable_remote_downloads": true,
+                "ios-feature-remotedownloads-offline2.enable_manager": true,
+                "ios-feature-remotedownloads-offline2.enable_all_devices": true,
+            ], by: "Pixie remote downloads")
         }
         activateRemoteFlags()
         activateRatingPromptBlock()
